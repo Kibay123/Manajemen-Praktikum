@@ -1,36 +1,105 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Pusat Kendali Praktikum
 
-## Getting Started
+Aplikasi admin + ujian praktikum berbasis Next.js 14 (App Router, TypeScript strict)
+dan Supabase Postgres (relasi asli dengan `FOREIGN KEY` + `ON DELETE CASCADE`).
 
-First, run the development server:
+## Arsitektur singkat
+
+- **Database**: Supabase Postgres. Lihat `supabase/schema.sql`.
+- **Backend**: Next.js Server Actions yang mengakses Supabase memakai
+  *service role key* — kunci ini **tidak pernah** dikirim ke browser.
+- **Keamanan ujian**: kunci jawaban (`answer_key`) tidak pernah dikirim ke
+  klien selama ujian berlangsung. Koreksi dilakukan di server saat submit.
+- **Sesi admin**: cookie httpOnly bertanda tangan HMAC-SHA256 (bukan
+  password mentah yang disimpan), diverifikasi oleh `middleware.ts`.
+
+## 1. Siapkan Supabase
+
+1. Buka project Supabase Anda → menu **SQL Editor**.
+2. Tempel seluruh isi `supabase/schema.sql`, lalu jalankan (Run).
+3. Buka **Project Settings → API**, catat:
+   - `Project URL` → untuk `NEXT_PUBLIC_SUPABASE_URL`
+   - `service_role` key (di bagian "Project API keys", **bukan** `anon` key) → untuk `SUPABASE_SERVICE_ROLE_KEY`
+
+   ⚠️ `service_role` key punya akses penuh tanpa RLS. Jangan pernah
+   menaruhnya di variabel yang diawali `NEXT_PUBLIC_`, dan jangan commit
+   ke GitHub.
+
+## 2. Jalankan di VS Code (lokal)
+
+```bash
+npm install
+cp .env.local.example .env.local
+```
+
+Isi `.env.local`:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=...       # dari langkah 1
+SUPABASE_SERVICE_ROLE_KEY=...      # dari langkah 1
+ADMIN_PASSWORD=prak22              # ganti jika perlu
+SESSION_SECRET=...                 # generate: openssl rand -base64 32
+```
+
+Jalankan:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Buka `http://localhost:3000`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Cek tipe sebelum push (opsional tapi disarankan):
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm run typecheck
+```
 
-## Learn More
+## 3. Push ke GitHub
 
-To learn more about Next.js, take a look at the following resources:
+```bash
+git init
+git add .
+git commit -m "Inisialisasi Pusat Kendali Praktikum"
+git branch -M main
+git remote add origin <url-repo-github-anda>
+git push -u origin main
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+File `.env.local` **tidak akan ter-commit** (sudah ada di `.gitignore`) —
+ini sengaja, supaya kredensial tidak bocor ke repo publik.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## 4. Deploy ke Vercel
 
-## Deploy on Vercel
+1. Di dashboard Vercel: **Add New → Project** → impor repo GitHub ini.
+2. Saat konfigurasi, buka **Environment Variables** dan isi 4 variabel
+   yang sama seperti di `.env.local` (Production, dan opsional Preview):
+   - `NEXT_PUBLIC_SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY`
+   - `ADMIN_PASSWORD`
+   - `SESSION_SECRET`
+3. Klik **Deploy**.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Selesai — Vercel akan otomatis build ulang setiap kali Anda push ke `main`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Struktur folder
+
+```
+supabase/schema.sql          → skema database (jalankan manual di Supabase)
+src/types/database.ts        → seluruh interface TypeScript (tanpa `any`)
+src/lib/supabase-admin.ts    → client Supabase server-only (service role)
+src/lib/auth.ts               → sesi admin (HMAC, httpOnly cookie)
+src/lib/grading.ts            → normalisasi jawaban toleran + kalkulasi nilai
+src/middleware.ts             → melindungi /admin/* dari akses tanpa login
+src/app/page.tsx              → gerbang utama (pilih Admin / Praktikan)
+src/app/admin/                → panel admin (sesi, soal, nilai, hasil)
+src/app/exam/                 → alur ujian praktikan
+```
+
+## Hal yang perlu Anda sesuaikan sendiri
+
+- **Ganti `ADMIN_PASSWORD`** dari `prak22` ke sesuatu yang lebih kuat untuk
+  pemakaian produksi sungguhan.
+- Jika jumlah soal per sesi sangat banyak (>200), pertimbangkan paginasi
+  di `admin/questions` — saat ini seluruh soal sesi dimuat sekaligus,
+  yang cukup untuk skala praktikum biasa.
