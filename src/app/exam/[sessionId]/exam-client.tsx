@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ExamResult, PublicQuestion, SubmittedAnswer } from "@/types/database";
-import { verifyCodeAndFetchQuestionsAction, submitExamAction } from "../actions";
+import { verifyCodeAndFetchQuestionsAction, submitExamAction } from "./actions";
 
 type Stage = "code" | "loading" | "exam" | "done";
 
